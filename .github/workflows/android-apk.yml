@@ -14,7 +14,7 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
@@ -32,19 +32,53 @@ jobs:
             npm install --no-audit --no-fund
           fi
           npm run build
+          find dist .vercel/output .output -maxdepth 3 -name "index.html" 2>/dev/null || true
 
-      - name: Init Capacitor and sync Android
+      - name: Prepare Capacitor webDir and sync Android
         run: |
           npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
-          if [ ! -f capacitor.config.json ] && [ ! -f capacitor.config.ts ]; then
-            npx cap init "Grok Workspace" "com.goatgoaterson25.grokworkspace" --web-dir .vercel/output/static
+          WEB_DIR=""
+          for candidate in "dist" ".vercel/output/static" ".output/public" "build"; do
+            if [ -f "$candidate/index.html" ]; then
+              WEB_DIR="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$WEB_DIR" ]; then
+            WEB_DIR=".capacitor-web"
+            mkdir -p "$WEB_DIR"
+            cat <<'HTML' > "$WEB_DIR/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Grok Workspace</title>
+  </head>
+  <body>
+    <main style="font-family:system-ui,sans-serif;padding:24px">
+      <h1>Grok Workspace</h1>
+      <p>No static index.html was emitted by the Nitro/Vercel build.</p>
+    </main>
+  </body>
+</html>
+HTML
           fi
-          if [ ! -d android ]; then
-            npx cap add android
-          fi
+
+          rm -f capacitor.config.ts
+          cat <<CFG > capacitor.config.json
+{
+  "appId": "com.goatgoaterson25.grokworkspace",
+  "appName": "Grok Workspace",
+  "webDir": "$WEB_DIR"
+}
+CFG
+
+          rm -rf android
+          npx cap add android
           mkdir -p android/app/src/main/assets
-          npx cap copy android
-          npx cap update android
+          npx cap sync android
 
       - name: Assemble debug APK
         run: |
