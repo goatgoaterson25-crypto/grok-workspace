@@ -21,6 +21,11 @@ jobs:
 
       - uses: android-actions/setup-android@v3
 
+      - name: Accept Android SDK licenses
+        run: |
+          mkdir -p "$ANDROID_HOME/licenses"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
       - name: Install dependencies and build
         run: |
           npm ci
